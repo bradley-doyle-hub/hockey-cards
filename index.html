@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hockey Card Collection for Sale</title>
+<meta name="robots" content="noindex">
+<style>
+  :root {
+    --ink: #0a121b; --muted: #333e4a; --line: #a3afbb; --bg: #eef1f4;
+    --card: #fff; --accent: #063e70; --accent-soft: #dde9f5;
+    --ok: #0e5c30; --hold: #7d4700; --sold: #8a1c1c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: #000; color: #fff; padding: 28px 20px 22px; }
+  .wrap { max-width: 1200px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 1.7rem; letter-spacing: -.01em; }
+  .sub { color: #e4eaf0; margin: 0; }
+  .stats { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 16px; }
+  .stats b { display: block; font-size: 1.35rem; }
+  .stats span { color: #e4eaf0; font-size: .85rem; }
+  main { padding: 20px; }
+  .inquire { background: var(--accent-soft); border: 1px solid #6f96bd; border-radius: 3px; padding: 14px 18px; margin-bottom: 18px; }
+  .inquire h2 { margin: 0 0 6px; font-size: 1.05rem; }
+  .inquire p { margin: 4px 0; }
+  .filters { background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 14px; display: grid; gap: 10px; grid-template-columns: minmax(0,2fr) repeat(4, minmax(0,1fr)); }
+  .filters label { display: flex; flex-direction: column; font-size: .8rem; color: var(--muted); gap: 3px; }
+  .filters input[type=search], .filters select { font: inherit; font-size: .95rem; padding: 8px 10px; border: 1px solid var(--line); border-radius: 2px; background: #fff; color: var(--ink); min-width: 0; width: 100%; }
+  .row2 { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; font-size: .92rem; }
+  .row2 label { flex-direction: row; align-items: center; color: var(--ink); font-size: .92rem; gap: 6px; }
+  .row2 select { padding: 5px 8px; }
+  button { font: inherit; cursor: pointer; border-radius: 2px; border: 1px solid var(--line); background: #fff; padding: 6px 12px; color: var(--ink); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .count { margin: 14px 2px 8px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #dfe5eb; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); white-space: nowrap; user-select: none; }
+  th[data-sort] { cursor: pointer; }
+  th[data-sort]:hover { color: var(--ink); }
+  th .arrow { font-size: .7rem; }
+  tbody tr:hover { background: #f2f6fa; }
+  tr.picked { background: #fffbea !important; }
+  .id { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; white-space: nowrap; }
+  .player { font-weight: 600; }
+  .small { color: var(--muted); font-size: .85rem; }
+  .tag { display: inline-block; font-size: .72rem; font-weight: 600; padding: 1px 7px; border-radius: 2px; margin-left: 4px; vertical-align: 1px; }
+  .tag.rc { background: #f6d39b; color: #4a2c00; }
+  .tag.grade { background: #d3cff7; color: #261c78; }
+  .price { white-space: nowrap; font-weight: 600; }
+  .price.ask { font-weight: 400; color: var(--muted); }
+  .status { font-size: .85rem; font-weight: 600; white-space: nowrap; }
+  .status.Available { color: var(--ok); } .status.On-hold { color: var(--hold); } .status.Sold { color: var(--sold); }
+  .num { text-align: right; }
+  .more { text-align: center; margin: 16px 0 90px; }
+  .empty { padding: 30px; text-align: center; color: var(--muted); }
+  .pickbar { position: fixed; left: 0; right: 0; bottom: 0; background: #000; color: #fff; padding: 12px 20px; display: none; z-index: 5; }
+  .pickbar.show { display: block; }
+  .pickbar .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .pickbar .grow { flex: 1; }
+  footer { color: var(--muted); font-size: .85rem; text-align: center; padding: 0 20px 100px; }
+
+  @media (max-width: 860px) {
+    .filters { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+    .filters .q { grid-column: 1 / -1; }
+  }
+  @media (max-width: 680px) {
+    main { padding: 12px; }
+    table, thead, tbody, tr, td { display: block; border: 0; }
+    thead { display: none; }
+    table { background: none; }
+    tbody tr { background: var(--card); border: 1px solid var(--line); border-radius: 3px; margin-bottom: 10px; padding: 10px 12px; position: relative; }
+    td { padding: 2px 0; }
+    td.inl { display: inline-block; margin-right: 14px; }
+    td[data-l]::before { content: attr(data-l) ": "; color: var(--muted); font-size: .8rem; }
+    td.pick { position: absolute; right: 12px; top: 10px; }
+    td.player-cell { padding-right: 34px; }
+    .num { text-align: left; }
+  }
+</style>
+</head>
+<body>
+
+<!--
+  ===== EDIT THESE FOR BRAD =====
+  Replace the placeholder contact details below. They show in the
+  "How to ask about a card" box and power the "Email my list" button.
+-->
+<script>
+  window.SITE = {
+    sellerName:  "[YOUR NAME]",
+    email:       "[YOUR EMAIL]",          // e.g. cards@example.com
+    otherContact: "[PHONE / TEXT / OTHER — optional, or leave blank]",
+    pickupNote:  "[Pickup / shipping details, e.g. Ottawa pickup or shipping in Canada at cost]",
+    priceNote:   "Cards marked \u201cAsk\u201d don\u2019t have a set price yet. Send an offer or ask for a quote."
+  };
+</script>
+
+<header>
+  <div class="wrap">
+    <h1>Hockey Card Collection</h1>
+    <p class="sub">Search the full list. Note the Card IDs you want and get in touch.</p>
+    <div class="stats" id="stats"></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="inquire" id="inquire"></section>
+
+  <section class="filters" aria-label="Filters">
+    <label class="q">Search player, team, set or Card ID
+      <input type="search" id="q" placeholder="e.g. Crosby, Young Guns, HC-13362" autocomplete="off">
+    </label>
+    <label>Season <select id="f-season"></select></label>
+    <label>Brand <select id="f-brand"></select></label>
+    <label>Set <select id="f-set"></select></label>
+    <label>Type <select id="f-type"></select></label>
+    <div class="row2">
+      <label><input type="checkbox" id="f-rookie"> Rookies only</label>
+      <label><input type="checkbox" id="f-priced"> Priced only</label>
+      <label><input type="checkbox" id="f-hidesold" checked> Hide sold</label>
+      <label>Sort
+        <select id="sort">
+          <option value="season:1">Season (oldest first)</option>
+          <option value="season:-1">Season (newest first)</option>
+          <option value="player:1">Player A to Z</option>
+          <option value="set:1">Set A to Z</option>
+          <option value="num:1">Card #</option>
+          <option value="ask:-1">Price (high to low)</option>
+          <option value="ask:1">Price (low to high)</option>
+          <option value="qty:-1">Quantity (most first)</option>
+          <option value="id:1">Card ID</option>
+        </select>
+      </label>
+      <button id="reset">Clear filters</button>
+    </div>
+  </section>
+
+  <p class="count" id="count" aria-live="polite"></p>
+
+  <table>
+    <thead>
+      <tr>
+        <th data-sort="id">Card ID <span class="arrow"></span></th>
+        <th data-sort="player">Player <span class="arrow"></span></th>
+        <th data-sort="season">Season <span class="arrow"></span></th>
+        <th data-sort="set">Brand / Set <span class="arrow"></span></th>
+        <th data-sort="num">Card # <span class="arrow"></span></th>
+        <th data-sort="qty" class="num">Qty <span class="arrow"></span></th>
+        <th data-sort="ask" class="num">Price <span class="arrow"></span></th>
+        <th data-sort="status">Status <span class="arrow"></span></th>
+        <th title="Add to your list">List</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="more"><button id="more">Show more</button></div>
+</main>
+
+<div class="pickbar" id="pickbar">
+  <div class="wrap">
+    <span class="grow" id="pickinfo"></span>
+    <button id="pick-copy">Copy list</button>
+    <button id="pick-email" class="primary">Email my list</button>
+    <button id="pick-clear">Clear</button>
+  </div>
+</div>
+
+<footer id="footer"></footer>
+
+<script src="cards.js"></script>
+<script>
+(function () {
+  "use strict";
+  const S = window.SITE, D = window.CARD_DATA;
+  const $ = (id) => document.getElementById(id);
+  const isPlaceholder = (s) => !s || /^\[.*\]$/.test(String(s).trim());
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  if (!D) { $("rows").innerHTML = '<tr><td class="empty">Card list not found. Run build_data.py to make cards.js.</td></tr>'; return; }
+
+  // ---- Unpack data ----
+  const K = D.keys, L = D.lookup;
+  const cards = D.rows.map(r => {
+    const c = {};
+    K.forEach((k, i) => { c[k] = L[k] ? L[k][r[i]] : r[i]; });
+    c.qty = typeof c.qty === "number" ? c.qty : null;   // blank in the master = unknown
+    c.cards = typeof c.cards === "number" ? c.cards : (c.qty || 0);
+    c.ask = typeof c.ask === "number" ? c.ask : null;
+    c.hay = [c.id, c.player, c.team, c.brand, c.set, c.season, c.details, c.grade, c.type, "#" + c.num].join(" ").toLowerCase();
+    return c;
+  });
+
+  // Season order: "1988 & older" first, real seasons by year, then the odd ones, "Unknown" last.
+  const seasonKey = s => s === "1988 & older" ? "0000" : s === "Unknown" ? "9999" : /^\d{4}/.test(s) ? s : "9000" + s;
+  const numKey = n => { const m = String(n).match(/^(\D*)(\d+)(.*)$/); return m ? [m[1], +m[2], m[3]] : [String(n), -1, ""]; };
+  const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  const sorters = {
+    id: (a, b) => cmp(a.id, b.id),
+    player: (a, b) => cmp(a.player.toLowerCase(), b.player.toLowerCase()),
+    season: (a, b) => cmp(seasonKey(a.season), seasonKey(b.season)) || cmp(a.brand, b.brand) || cmp(a.set, b.set) || sorters.num(a, b),
+    set: (a, b) => cmp(a.brand + a.set, b.brand + b.set) || cmp(seasonKey(a.season), seasonKey(b.season)) || sorters.num(a, b),
+    num: (a, b) => { const x = numKey(a.num), y = numKey(b.num); return cmp(x[0], y[0]) || cmp(x[1], y[1]) || cmp(x[2], y[2]); },
+    qty: (a, b) => (a.qty ?? 0) - (b.qty ?? 0),
+    ask: (a, b) => (a.ask ?? -1) - (b.ask ?? -1),
+    status: (a, b) => cmp(a.status, b.status),
+  };
+
+  // ---- Header, inquiry box, footer ----
+  const totalCards = cards.reduce((n, c) => n + c.cards, 0);
+  const avail = cards.filter(c => c.status === "Available").length;
+  $("stats").innerHTML =
+    `<div><b>${totalCards.toLocaleString()}</b><span>cards</span></div>` +
+    `<div><b>${cards.length.toLocaleString()}</b><span>listings</span></div>` +
+    `<div><b>${avail.toLocaleString()}</b><span>available</span></div>` +
+    `<div><b>${esc(D.updated)}</b><span>list updated</span></div>`;
+
+  const contact = [`Email: <b>${esc(S.email)}</b>`];
+  if (S.otherContact) contact.push(esc(S.otherContact));
+  $("inquire").innerHTML =
+    `<h2>How to ask about a card</h2>
+     <p>Tick the cards you want (or note their <b>Card IDs</b>, like HC-01234) and send the list to ${esc(S.sellerName)}. Include the quantity if there's more than one.</p>
+     <p>${contact.join(" &nbsp;·&nbsp; ")}</p>
+     <p class="small">${esc(S.priceNote)} ${esc(S.pickupNote || "")}</p>`;
+  $("footer").textContent = `List updated ${D.updated}. Availability can change. Card condition is ungraded unless a grade is shown.`;
+
+  // ---- Filter dropdowns ----
+  const uniq = (key, list) => [...new Set(list.map(c => c[key]).filter(Boolean))];
+  function fillSelect(sel, values, label, keep) {
+    const prev = keep ?? sel.value;
+    sel.innerHTML = `<option value="">All ${label}</option>` + values.map(v => `<option>${esc(v)}</option>`).join("");
+    sel.value = values.includes(prev) ? prev : "";
+  }
+  fillSelect($("f-season"), uniq("season", cards).sort((a, b) => cmp(seasonKey(a), seasonKey(b))), "seasons");
+  fillSelect($("f-brand"), uniq("brand", cards).sort(), "brands");
+  fillSelect($("f-type"), uniq("type", cards).sort(), "types");
+  function refreshSets(keep) {
+    const s = $("f-season").value, b = $("f-brand").value;
+    const pool = cards.filter(c => (!s || c.season === s) && (!b || c.brand === b));
+    fillSelect($("f-set"), uniq("set", pool).sort(), "sets", keep);
+  }
+  refreshSets();
+
+  // ---- State <-> URL (so a filtered link can be shared) ----
+  const ctl = { q: $("q"), season: $("f-season"), brand: $("f-brand"), set: $("f-set"), type: $("f-type"), rookie: $("f-rookie"), priced: $("f-priced"), hidesold: $("f-hidesold"), sort: $("sort") };
+  function readHash() {
+    const p = new URLSearchParams(location.hash.slice(1));
+    ctl.q.value = p.get("q") || "";
+    ctl.season.value = p.get("season") || "";
+    ctl.brand.value = p.get("brand") || "";
+    refreshSets(p.get("set") || "");
+    ctl.type.value = p.get("type") || "";
+    ctl.rookie.checked = p.get("rookie") === "1";
+    ctl.priced.checked = p.get("priced") === "1";
+    ctl.hidesold.checked = p.get("sold") !== "1";
+    if (p.get("sort")) ctl.sort.value = p.get("sort");
+  }
+  function writeHash() {
+    const p = new URLSearchParams();
+    for (const k of ["q", "season", "brand", "set", "type"]) if (ctl[k].value) p.set(k, ctl[k].value);
+    if (ctl.rookie.checked) p.set("rookie", "1");
+    if (ctl.priced.checked) p.set("priced", "1");
+    if (!ctl.hidesold.checked) p.set("sold", "1");
+    if (ctl.sort.value !== "season:1") p.set("sort", ctl.sort.value);
+    const h = p.toString();
+    history.replaceState(null, "", h ? "#" + h : location.pathname + location.search);
+  }
+
+  // ---- Picked list (kept in this browser only) ----
+  let picked = new Set();
+  try { picked = new Set(JSON.parse(localStorage.getItem("hc-picked") || "[]")); } catch (e) {}
+  const byId = new Map(cards.map(c => [c.id, c]));
+  function savePicked() { try { localStorage.setItem("hc-picked", JSON.stringify([...picked])); } catch (e) {} updatePickbar(); }
+  function pickedText() {
+    return [...picked].map(id => byId.get(id)).filter(Boolean).sort(sorters.id)
+      .map(c => `${c.id}  ${c.season} ${c.brand} ${c.set} #${c.num}  ${c.player}${c.ask != null ? "  $" + c.ask : ""}`).join("\n");
+  }
+  function updatePickbar() {
+    $("pickbar").classList.toggle("show", picked.size > 0);
+    $("pickinfo").textContent = `${picked.size} card${picked.size === 1 ? "" : "s"} on your list`;
+    $("pick-email").disabled = isPlaceholder(S.email);
+  }
+
+  // ---- Filter + render ----
+  const PAGE = 100;
+  let shown = PAGE, result = [];
+  function apply(resetPage) {
+    if (resetPage) shown = PAGE;
+    const words = ctl.q.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const f = { season: ctl.season.value, brand: ctl.brand.value, set: ctl.set.value, type: ctl.type.value };
+    result = cards.filter(c =>
+      (!f.season || c.season === f.season) && (!f.brand || c.brand === f.brand) &&
+      (!f.set || c.set === f.set) && (!f.type || c.type === f.type) &&
+      (!ctl.rookie.checked || c.rookie) && (!ctl.priced.checked || c.ask != null) &&
+      (!ctl.hidesold.checked || c.status !== "Sold") &&
+      words.every(w => c.hay.includes(w)));
+    const [key, dir] = ctl.sort.value.split(":");
+    const fn = sorters[key] || sorters.season;
+    result.sort((a, b) => dir === "-1" ? fn(b, a) : fn(a, b));
+    document.querySelectorAll("th[data-sort]").forEach(th => {
+      th.querySelector(".arrow").textContent = th.dataset.sort === key ? (dir === "-1" ? "▼" : "▲") : "";
+    });
+    writeHash();
+    render();
+  }
+  function rowHtml(c) {
+    const tags = (c.rookie ? '<span class="tag rc">RC</span>' : "") + (c.grade ? `<span class="tag grade">${esc(c.grade)}</span>` : "");
+    const name = c.player || (c.type === "Complete set" ? "Complete set" : "—");
+    const extra = [c.team, c.details].filter(Boolean).map(esc).join(" · ");
+    const price = c.ask != null ? `<span class="price">$${c.ask.toLocaleString()}</span>` : '<span class="price ask">Ask</span>';
+    const on = picked.has(c.id);
+    return `<tr class="${on ? "picked" : ""}">
+      <td class="id" data-l="Card ID">${esc(c.id)}</td>
+      <td class="player-cell"><span class="player">${esc(name)}</span>${tags}${extra ? `<div class="small">${extra}</div>` : ""}</td>
+      <td class="inl" data-l="Season">${esc(c.season)}</td>
+      <td data-l="Set">${esc(c.brand)}<div class="small">${esc(c.set)}${c.type !== "Base" ? " · " + esc(c.type) : ""}</div></td>
+      <td class="inl" data-l="Card #">${esc(c.num)}</td>
+      <td class="num inl" data-l="Qty">${c.qty ?? "?"}</td>
+      <td class="num inl" data-l="Price">${price}</td>
+      <td class="inl" data-l="Status"><span class="status ${esc(c.status.replace(/\s+/g, "-"))}">${esc(c.status)}</span></td>
+      <td class="pick"><input type="checkbox" data-id="${esc(c.id)}" ${on ? "checked" : ""} ${c.status === "Sold" ? "disabled" : ""} aria-label="Add ${esc(c.id)} to your list"></td>
+    </tr>`;
+  }
+  function render() {
+    const n = result.length;
+    $("count").textContent = n ? `Showing ${Math.min(shown, n).toLocaleString()} of ${n.toLocaleString()} listings (${result.reduce((s, c) => s + c.cards, 0).toLocaleString()} cards)` : "";
+    $("rows").innerHTML = n ? result.slice(0, shown).map(rowHtml).join("") : '<tr><td colspan="9" class="empty">No cards match. Try fewer filters.</td></tr>';
+    $("more").style.display = shown < n ? "" : "none";
+  }
+
+  // ---- Events ----
+  let t;
+  ctl.q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => apply(true), 150); });
+  ctl.season.addEventListener("change", () => { refreshSets(); apply(true); });
+  ctl.brand.addEventListener("change", () => { refreshSets(); apply(true); });
+  for (const k of ["set", "type", "rookie", "priced", "hidesold", "sort"]) ctl[k].addEventListener("change", () => apply(true));
+  document.querySelectorAll("th[data-sort]").forEach(th => th.addEventListener("click", () => {
+    const [key, dir] = ctl.sort.value.split(":");
+    const k = th.dataset.sort;
+    let val = `${k}:${key === k && dir === "1" ? "-1" : "1"}`;
+    if (![...ctl.sort.options].some(o => o.value === val)) ctl.sort.add(new Option(th.textContent.trim() + (val.endsWith("-1") ? " (reverse)" : ""), val));
+    ctl.sort.value = val;
+    apply(true);
+  }));
+  $("more").addEventListener("click", () => { shown += PAGE * 2; render(); });
+  $("reset").addEventListener("click", () => { location.hash = ""; readHash(); apply(true); });
+  $("rows").addEventListener("change", e => {
+    const id = e.target.dataset && e.target.dataset.id;
+    if (!id) return;
+    e.target.checked ? picked.add(id) : picked.delete(id);
+    e.target.closest("tr").classList.toggle("picked", e.target.checked);
+    savePicked();
+  });
+  $("pick-copy").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(pickedText()); $("pick-copy").textContent = "Copied!"; }
+    catch (e) { prompt("Copy your list:", pickedText()); }
+    setTimeout(() => $("pick-copy").textContent = "Copy list", 1500);
+  });
+  $("pick-email").addEventListener("click", () => {
+    if (isPlaceholder(S.email)) return;
+    const body = "Hi, I'm interested in these cards:\n\n" + pickedText() + "\n\nThanks!";
+    location.href = `mailto:${S.email}?subject=${encodeURIComponent("Hockey cards inquiry")}&body=${encodeURIComponent(body)}`;
+  });
+  $("pick-clear").addEventListener("click", () => { picked.clear(); savePicked(); render(); });
+  window.addEventListener("hashchange", () => { readHash(); apply(true); });
+
+  readHash();
+  updatePickbar();
+  apply(true);
+})();
+</script>
+</body>
+</html>
