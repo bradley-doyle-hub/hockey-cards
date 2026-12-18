@@ -59,6 +59,18 @@
   .pickbar.show { display: block; }
   .pickbar .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .pickbar .grow { flex: 1; }
+  .views { display: flex; gap: 0; margin: 18px 0 0; }
+  .views button { border-radius: 0; padding: 9px 18px; font-weight: 600; border-color: var(--ink); margin-left: -1px; }
+  .views button:first-child { margin-left: 0; }
+  .views button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .viewnote { margin: 8px 2px 0; color: var(--muted); font-size: .92rem; }
+  .linkbtn { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; font-weight: 600; }
+  tr.lot .player { font-size: 1.02rem; }
+  tr.lotcards td { background: #f6f8fa; padding: 10px 14px 14px; }
+  .lotlist { columns: 3 260px; column-gap: 24px; margin: 6px 0 0; padding: 0; list-style: none; font-size: .9rem; }
+  .lotlist li { break-inside: avoid; padding: 2px 0; border-bottom: 1px dotted var(--line); }
+  .lotlist .n { color: var(--muted); display: inline-block; min-width: 3.2em; }
+  .inlot { font-size: .8rem; color: var(--muted); }
   footer { color: var(--muted); font-size: .85rem; text-align: center; padding: 0 20px 100px; }
 
   @media (max-width: 860px) {
@@ -137,6 +149,12 @@
     </div>
   </section>
 
+  <div class="views" role="group" aria-label="View">
+    <button data-view="singles">Singles</button>
+    <button data-view="lots">Lots</button>
+    <button data-view="all">All cards</button>
+  </div>
+  <p class="viewnote" id="viewnote"></p>
   <p class="count" id="count" aria-live="polite"></p>
 
   <table>
@@ -192,17 +210,31 @@
     return c;
   });
 
+  // Lots: cheap cards grouped by season + brand + set, sold as one bundle.
+  const LK = D.lotKeys || [], lots = (D.lots || []).map(r => {
+    const o = {};
+    LK.forEach((k, i) => { o[k] = L[k] ? L[k][r[i]] : r[i]; });
+    o.ask = typeof o.ask === "number" ? o.ask : null;
+    o.members = []; o.cards = 0; o.status = "Available";
+    return o;
+  });
+  cards.forEach(c => {
+    c.lotObj = typeof c.lot === "number" && c.lot >= 0 ? lots[c.lot] : null;
+    if (c.lotObj) { c.lotObj.members.push(c); c.lotObj.cards += c.cards; }
+  });
+  lots.forEach(l => { l.rookies = l.members.filter(c => c.rookie).length; l.type = l.members[0] ? l.members[0].type : ""; });
+
   // Season order: "1988 & older" first, real seasons by year, then the odd ones, "Unknown" last.
   const seasonKey = s => s === "1988 & older" ? "0000" : s === "Unknown" ? "9999" : /^\d{4}/.test(s) ? s : "9000" + s;
   const numKey = n => { const m = String(n).match(/^(\D*)(\d+)(.*)$/); return m ? [m[1], +m[2], m[3]] : [String(n), -1, ""]; };
   const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   const sorters = {
     id: (a, b) => cmp(a.id, b.id),
-    player: (a, b) => cmp(a.player.toLowerCase(), b.player.toLowerCase()),
+    player: (a, b) => cmp((a.player || "").toLowerCase(), (b.player || "").toLowerCase()),
     season: (a, b) => cmp(seasonKey(a.season), seasonKey(b.season)) || cmp(a.brand, b.brand) || cmp(a.set, b.set) || sorters.num(a, b),
     set: (a, b) => cmp(a.brand + a.set, b.brand + b.set) || cmp(seasonKey(a.season), seasonKey(b.season)) || sorters.num(a, b),
     num: (a, b) => { const x = numKey(a.num), y = numKey(b.num); return cmp(x[0], y[0]) || cmp(x[1], y[1]) || cmp(x[2], y[2]); },
-    qty: (a, b) => (a.qty ?? 0) - (b.qty ?? 0),
+    qty: (a, b) => (a.isLot ? a.cards : a.qty ?? 0) - (b.isLot ? b.cards : b.qty ?? 0),
     ask: (a, b) => (a.ask ?? -1) - (b.ask ?? -1),
     status: (a, b) => cmp(a.status, b.status),
   };
@@ -220,7 +252,8 @@
   if (S.otherContact) contact.push(esc(S.otherContact));
   $("inquire").innerHTML =
     `<h2>How to ask about a card</h2>
-     <p>Tick the cards you want (or note their <b>Card IDs</b>, like HC-01234) and send the list to ${esc(S.sellerName)}. Include the quantity if there's more than one.</p>
+     <p>Tick the cards or lots you want (or note their IDs, like <b>HC-01234</b> or <b>LOT-00498</b>) and send the list to ${esc(S.sellerName)}. Include the quantity if there's more than one.</p>
+     <p>Cheaper cards are sold in <b>lots</b>: one bundle per set and season. Open a lot to see every card in it.</p>
      <p>${contact.join(" &nbsp;·&nbsp; ")}</p>
      <p class="small">${esc(S.priceNote)} ${esc(S.pickupNote || "")}</p>`;
   $("footer").textContent = `List updated ${D.updated}. Availability can change. Card condition is ungraded unless a grade is shown.`;
@@ -243,6 +276,11 @@
   refreshSets();
 
   // ---- State <-> URL (so a filtered link can be shared) ----
+  let view = "singles";
+  function setView(v) {
+    view = ["singles", "lots", "all"].includes(v) ? v : "singles";
+    document.querySelectorAll(".views button").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === view));
+  }
   const ctl = { q: $("q"), season: $("f-season"), brand: $("f-brand"), set: $("f-set"), type: $("f-type"), rookie: $("f-rookie"), priced: $("f-priced"), hidesold: $("f-hidesold"), sort: $("sort") };
   function readHash() {
     const p = new URLSearchParams(location.hash.slice(1));
@@ -255,6 +293,7 @@
     ctl.priced.checked = p.get("priced") === "1";
     ctl.hidesold.checked = p.get("sold") !== "1";
     if (p.get("sort")) ctl.sort.value = p.get("sort");
+    setView(p.get("view") || "singles");
   }
   function writeHash() {
     const p = new URLSearchParams();
@@ -263,6 +302,7 @@
     if (ctl.priced.checked) p.set("priced", "1");
     if (!ctl.hidesold.checked) p.set("sold", "1");
     if (ctl.sort.value !== "season:1") p.set("sort", ctl.sort.value);
+    if (view !== "singles") p.set("view", view);
     const h = p.toString();
     history.replaceState(null, "", h ? "#" + h : location.pathname + location.search);
   }
@@ -271,30 +311,44 @@
   let picked = new Set();
   try { picked = new Set(JSON.parse(localStorage.getItem("hc-picked") || "[]")); } catch (e) {}
   const byId = new Map(cards.map(c => [c.id, c]));
+  lots.forEach(l => { l.isLot = true; byId.set(l.id, l); });
   function savePicked() { try { localStorage.setItem("hc-picked", JSON.stringify([...picked])); } catch (e) {} updatePickbar(); }
   function pickedText() {
     return [...picked].map(id => byId.get(id)).filter(Boolean).sort(sorters.id)
-      .map(c => `${c.id}  ${c.season} ${c.brand} ${c.set} #${c.num}  ${c.player}${c.ask != null ? "  $" + c.ask : ""}`).join("\n");
+      .map(c => c.isLot
+        ? `${c.id}  LOT: ${c.season} ${c.brand} ${c.set}, ${c.cards} cards${c.ask != null ? "  $" + c.ask : ""}`
+        : `${c.id}  ${c.season} ${c.brand} ${c.set} #${c.num}  ${c.player}${c.ask != null ? "  $" + c.ask : ""}`).join("\n");
   }
   function updatePickbar() {
     $("pickbar").classList.toggle("show", picked.size > 0);
-    $("pickinfo").textContent = `${picked.size} card${picked.size === 1 ? "" : "s"} on your list`;
+    $("pickinfo").textContent = `${picked.size} item${picked.size === 1 ? "" : "s"} on your list`;
     $("pick-email").disabled = isPlaceholder(S.email);
   }
 
   // ---- Filter + render ----
   const PAGE = 100;
-  let shown = PAGE, result = [];
+  let shown = PAGE, result = [], otherCount = 0, filtering = false;
+  const open = new Set();
   function apply(resetPage) {
     if (resetPage) shown = PAGE;
     const words = ctl.q.value.toLowerCase().split(/\s+/).filter(Boolean);
     const f = { season: ctl.season.value, brand: ctl.brand.value, set: ctl.set.value, type: ctl.type.value };
-    result = cards.filter(c =>
+    filtering = !!(words.length || f.season || f.brand || f.set || f.type || ctl.rookie.checked);
+    const matched = cards.filter(c =>
       (!f.season || c.season === f.season) && (!f.brand || c.brand === f.brand) &&
       (!f.set || c.set === f.set) && (!f.type || c.type === f.type) &&
       (!ctl.rookie.checked || c.rookie) && (!ctl.priced.checked || c.ask != null) &&
       (!ctl.hidesold.checked || c.status !== "Sold") &&
       words.every(w => c.hay.includes(w)));
+    if (view === "lots") {
+      const hits = new Map();
+      for (const c of matched) if (c.lotObj) { if (!hits.has(c.lotObj)) hits.set(c.lotObj, []); hits.get(c.lotObj).push(c); }
+      result = [...hits.entries()].filter(([l]) => !ctl.priced.checked || l.ask != null).map(([l, m]) => { l.hits = m; return l; });
+      otherCount = matched.filter(c => !c.lotObj).length;
+    } else if (view === "singles") {
+      result = matched.filter(c => !c.lotObj);
+      otherCount = matched.length - result.length;
+    } else { result = matched; otherCount = 0; }
     const [key, dir] = ctl.sort.value.split(":");
     const fn = sorters[key] || sorters.season;
     result.sort((a, b) => dir === "-1" ? fn(b, a) : fn(a, b));
@@ -312,7 +366,7 @@
     const on = picked.has(c.id);
     return `<tr class="${on ? "picked" : ""}">
       <td class="id" data-l="Card ID">${esc(c.id)}</td>
-      <td class="player-cell"><span class="player">${esc(name)}</span>${tags}${extra ? `<div class="small">${extra}</div>` : ""}</td>
+      <td class="player-cell"><span class="player">${esc(name)}</span>${tags}${extra ? `<div class="small">${extra}</div>` : ""}${c.lotObj ? `<div class="inlot">Sold in ${esc(c.lotObj.id)}</div>` : ""}</td>
       <td class="inl" data-l="Season">${esc(c.season)}</td>
       <td data-l="Set">${esc(c.brand)}<div class="small">${esc(c.set)}${c.type !== "Base" ? " · " + esc(c.type) : ""}</div></td>
       <td class="inl" data-l="Card #">${esc(c.num)}</td>
@@ -322,10 +376,41 @@
       <td class="pick"><input type="checkbox" data-id="${esc(c.id)}" ${on ? "checked" : ""} ${c.status === "Sold" ? "disabled" : ""} aria-label="Add ${esc(c.id)} to your list"></td>
     </tr>`;
   }
+  function lotHtml(l) {
+    const on = picked.has(l.id), isOpen = open.has(l.id);
+    const price = l.ask != null ? `<span class="price">$${l.ask.toLocaleString()}</span>` : '<span class="price ask">Ask</span>';
+    const partial = filtering && l.hits.length < l.members.length;
+    const shownCards = (partial ? l.hits : l.members).slice().sort(sorters.num);
+    const note = [`${l.members.length.toLocaleString()} different cards`, l.rookies ? `${l.rookies} rookies` : ""].filter(Boolean).join(" · ");
+    let html = `<tr class="lot ${on ? "picked" : ""}">
+      <td class="id" data-l="Lot ID">${esc(l.id)}</td>
+      <td class="player-cell"><span class="player">Lot: ${esc(l.season)} ${esc(l.brand)}</span>
+        <div class="small">${esc(note)}${partial ? ` · <b>${l.hits.length} match your search</b>` : ""}</div>
+        <button class="linkbtn" data-open="${esc(l.id)}">${isOpen ? "Hide cards" : "See cards"}</button></td>
+      <td class="inl" data-l="Season">${esc(l.season)}</td>
+      <td data-l="Set">${esc(l.brand)}<div class="small">${esc(l.set)}${l.type && l.type !== "Base" ? " · " + esc(l.type) : ""}</div></td>
+      <td class="inl" data-l="Cards">${l.members.length.toLocaleString()} kinds</td>
+      <td class="num inl" data-l="Qty">${l.cards.toLocaleString()}</td>
+      <td class="num inl" data-l="Price">${price}</td>
+      <td class="inl" data-l="Status"><span class="status Available">Available</span></td>
+      <td class="pick"><input type="checkbox" data-id="${esc(l.id)}" ${on ? "checked" : ""} aria-label="Add ${esc(l.id)} to your list"></td>
+    </tr>`;
+    if (isOpen) {
+      html += `<tr class="lotcards"><td colspan="9">${partial ? `Showing the ${shownCards.length} cards that match. ` : ""}Card #, player, how many:
+        <ul class="lotlist">${shownCards.map(c => `<li><span class="n">#${esc(c.num)}</span> ${esc(c.player || "—")}${c.qty && c.qty > 1 ? ` ×${c.qty}` : ""}${c.rookie ? ' <span class="tag rc">RC</span>' : ""}</li>`).join("")}</ul></td></tr>`;
+    }
+    return html;
+  }
   function render() {
     const n = result.length;
-    $("count").textContent = n ? `Showing ${Math.min(shown, n).toLocaleString()} of ${n.toLocaleString()} listings (${result.reduce((s, c) => s + c.cards, 0).toLocaleString()} cards)` : "";
-    $("rows").innerHTML = n ? result.slice(0, shown).map(rowHtml).join("") : '<tr><td colspan="9" class="empty">No cards match. Try fewer filters.</td></tr>';
+    const lotsView = view === "lots";
+    const cardsIn = result.reduce((s, c) => s + c.cards, 0).toLocaleString();
+    $("count").textContent = n ? `Showing ${Math.min(shown, n).toLocaleString()} of ${n.toLocaleString()} ${lotsView ? "lots" : "listings"} (${cardsIn} cards)` : "";
+    const other = view === "singles" ? "lots" : "singles";
+    $("viewnote").innerHTML =
+      (view === "singles" ? "Individual cards worth listing on their own." : view === "lots" ? "Cheaper cards bundled by set and season. One price per lot." : "Every card, singles and lot cards together.") +
+      (otherCount && view !== "all" ? ` <button class="linkbtn" data-view="${other}">${otherCount.toLocaleString()} ${filtering ? `more match${otherCount === 1 ? "" : "es"}` : "more listings"} in ${other === "lots" ? "Lots" : "Singles"}</button>` : "");
+    $("rows").innerHTML = n ? result.slice(0, shown).map(lotsView ? lotHtml : rowHtml).join("") : `<tr><td colspan="9" class="empty">No ${lotsView ? "lots" : "cards"} match here. Try fewer filters${otherCount ? " or another view" : ""}.</td></tr>`;
     $("more").style.display = shown < n ? "" : "none";
   }
 
@@ -343,6 +428,12 @@
     ctl.sort.value = val;
     apply(true);
   }));
+  document.addEventListener("click", e => {
+    const v = e.target.closest("[data-view]");
+    if (v) { setView(v.dataset.view); apply(true); return; }
+    const o = e.target.closest("[data-open]");
+    if (o) { const id = o.dataset.open; open.has(id) ? open.delete(id) : open.add(id); render(); }
+  });
   $("more").addEventListener("click", () => { shown += PAGE * 2; render(); });
   $("reset").addEventListener("click", () => { location.hash = ""; readHash(); apply(true); });
   $("rows").addEventListener("change", e => {
